@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Reprodutor de Áudio com Loop e Progresso</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+
+<body class="bg-gray-100 flex items-center justify-center min-h-screen px-4">
+
+    <div class="bg-white shadow-lg rounded-2xl p-6 sm:p-8 w-full max-w-lg">
+        <h1 class="text-2xl sm:text-3xl font-bold text-center mb-6 text-gray-800">
+            🎵 Reprodutor de Áudio
+        </h1>
+
+        <!-- Seleção de arquivo -->
+        <div class="mb-5">
+            <label class="block text-gray-700 font-medium mb-2 text-sm sm:text-base">
+                Selecione um arquivo de áudio:
+            </label>
+            <input id="audioFile" type="file" accept="audio/*" class="block w-full text-sm text-gray-600 file:mr-3 file:py-2 file:px-3 
+               file:rounded-lg file:border-0 file:text-sm file:font-semibold 
+               file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100" />
+        </div>
+
+        <!-- Número de repetições -->
+        <div class="mb-5">
+            <label class="block text-gray-700 font-medium mb-2 text-sm sm:text-base">
+                Quantas vezes deseja reproduzir:
+            </label>
+            <input id="repeatCount" type="number" min="1" value="1"
+                class="w-full border rounded-lg px-3 py-2 text-sm sm:text-base focus:ring-2 focus:ring-blue-500 outline-none" />
+        </div>
+
+        <!-- Controle de volume -->
+        <div class="mb-5">
+            <label class="block text-gray-700 font-medium mb-2 text-sm sm:text-base">Volume:</label>
+            <input id="volumeControl" type="range" min="0" max="1" step="0.01" value="1"
+                class="w-full accent-blue-600" />
+        </div>
+
+        <!-- Barra de progresso -->
+        <div class="mb-5">
+            <div class="flex justify-between text-xs sm:text-sm text-gray-600 mb-1">
+                <span>Progresso</span>
+                <span id="timeDisplay">0:00 / 0:00</span>
+            </div>
+            <div class="w-full bg-gray-200 h-3 rounded-lg overflow-hidden">
+                <div id="progressBar" class="h-3 bg-blue-500 w-0 transition-all duration-150"></div>
+            </div>
+        </div>
+
+        <!-- Informações -->
+        <div class="text-center mb-5 space-y-1">
+            <p id="remainingLabel" class="text-gray-700 font-medium text-sm sm:text-base">Repetições restantes: 0</p>
+            <p id="totalTimeLabel" class="text-gray-600 text-xs sm:text-sm">Tempo total estimado: 0:00</p>
+        </div>
+
+        <!-- Botões -->
+        <div class="flex flex-wrap justify-center gap-3">
+            <button id="playButton"
+                class="flex-1 min-w-[130px] bg-blue-600 text-white px-4 py-2 rounded-lg font-semibold text-sm sm:text-base hover:bg-blue-700 transition text-center">
+                ▶️ Reproduzir
+            </button>
+
+            <button id="pauseButton"
+                class="flex-1 min-w-[130px] bg-yellow-500 text-white px-4 py-2 rounded-lg font-semibold text-sm sm:text-base hover:bg-yellow-600 transition text-center">
+                ⏸️ Pausar
+            </button>
+
+            <button id="restartButton"
+                class="flex-1 min-w-[130px] bg-purple-600 text-white px-4 py-2 rounded-lg font-semibold text-sm sm:text-base hover:bg-purple-700 transition text-center">
+                🔁 Recomeçar
+            </button>
+
+            <button id="stopButton"
+                class="flex-1 min-w-[130px] bg-red-600 text-white px-4 py-2 rounded-lg font-semibold text-sm sm:text-base hover:bg-red-700 transition text-center">
+                ⏹️ Parar
+            </button>
+        </div>
+    </div>
+
+    <script>
+        const audioFileInput = document.getElementById('audioFile');
+        const repeatCountInput = document.getElementById('repeatCount');
+        const volumeControl = document.getElementById('volumeControl');
+        const playButton = document.getElementById('playButton');
+        const pauseButton = document.getElementById('pauseButton');
+        const restartButton = document.getElementById('restartButton');
+        const stopButton = document.getElementById('stopButton');
+        const progressBar = document.getElementById('progressBar');
+        const remainingLabel = document.getElementById('remainingLabel');
+        const totalTimeLabel = document.getElementById('totalTimeLabel');
+        const timeDisplay = document.getElementById('timeDisplay');
+
+        let audio = null;
+        let playCount = 0;
+        let maxPlays = 1;
+        let isPlaying = false;
+        let isPaused = false;
+        let updateInterval = null;
+
+        function formatTime(seconds) {
+            const m = Math.floor(seconds / 60);
+            const s = Math.floor(seconds % 60);
+            return `${m}:${s.toString().padStart(2, '0')}`;
+        }
+
+        function updateRemainingLabel() {
+            const remaining = Math.max(0, maxPlays - playCount);
+            remainingLabel.textContent = `Repetições restantes: ${remaining}`;
+        }
+
+        function updateProgress() {
+            if (!audio || !audio.duration) return;
+            const percent = (audio.currentTime / audio.duration) * 100;
+            progressBar.style.width = `${percent}%`;
+            timeDisplay.textContent = `${formatTime(audio.currentTime)} / ${formatTime(audio.duration)}`;
+        }
+
+        function updateTotalTime() {
+            if (audio && audio.duration) {
+                const totalSeconds = audio.duration * maxPlays;
+                totalTimeLabel.textContent = `Tempo total estimado: ${formatTime(totalSeconds)}`;
+            } else {
+                totalTimeLabel.textContent = `Tempo total estimado: 0:00`;
+            }
+        }
+
+        repeatCountInput.addEventListener('input', () => {
+            maxPlays = parseInt(repeatCountInput.value) || 1;
+            updateTotalTime();
+        });
+
+        audioFileInput.addEventListener('change', () => {
+            const file = audioFileInput.files[0];
+            if (!file) return;
+
+            const fileURL = URL.createObjectURL(file);
+            audio = new Audio(fileURL);
+
+            audio.onloadedmetadata = () => {
+                maxPlays = parseInt(repeatCountInput.value) || 1;
+                updateTotalTime();
+                timeDisplay.textContent = `0:00 / ${formatTime(audio.duration)}`;
+            };
+        });
+
+        playButton.addEventListener('click', () => {
+            const file = audioFileInput.files[0];
+            if (!file) {
+                alert('Selecione um arquivo de áudio primeiro!');
+                return;
+            }
+
+            if (!audio) {
+                const fileURL = URL.createObjectURL(file);
+                audio = new Audio(fileURL);
+            }
+
+            audio.volume = parseFloat(volumeControl.value);
+            playCount = 0;
+            maxPlays = parseInt(repeatCountInput.value) || 1;
+            isPlaying = true;
+            isPaused = false;
+
+            const playLoop = () => {
+                if (!isPlaying || playCount >= maxPlays) {
+                    isPlaying = false;
+                    clearInterval(updateInterval);
+                    updateRemainingLabel();
+                    progressBar.style.width = '0%';
+                    return;
+                }
+
+                audio.currentTime = 0;
+                audio.play();
+                playCount++;
+                updateRemainingLabel();
+
+                clearInterval(updateInterval);
+                updateInterval = setInterval(updateProgress, 200);
+
+                audio.onended = () => {
+                    if (isPlaying && playCount < maxPlays) playLoop();
+                    else {
+                        clearInterval(updateInterval);
+                        updateRemainingLabel();
+                    }
+                };
+            };
+
+            playLoop();
+        });
+
+        pauseButton.addEventListener('click', () => {
+            if (!audio) return;
+            if (isPaused) {
+                audio.play();
+                isPaused = false;
+                pauseButton.textContent = '⏸️ Pausar';
+            } else {
+                audio.pause();
+                isPaused = true;
+                pauseButton.textContent = '▶️ Continuar';
+            }
+        });
+
+        restartButton.addEventListener('click', () => {
+            if (audio) {
+                audio.currentTime = 0;
+                if (isPlaying && !isPaused) audio.play();
+            }
+        });
+
+        stopButton.addEventListener('click', () => {
+            if (audio) {
+                isPlaying = false;
+                audio.pause();
+                audio.currentTime = 0;
+                playCount = 0;
+                updateRemainingLabel();
+                progressBar.style.width = '0%';
+                timeDisplay.textContent = '0:00 / 0:00';
+                clearInterval(updateInterval);
+            }
+        });
+
+        volumeControl.addEventListener('input', () => {
+            if (audio) audio.volume = parseFloat(volumeControl.value);
+        });
+    </script>
+
+</body>
+
+</html>
