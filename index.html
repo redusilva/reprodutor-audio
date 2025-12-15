@@ -56,6 +56,7 @@
         <div class="text-center mb-5 space-y-1">
             <p id="remainingLabel" class="text-gray-700 font-medium text-sm sm:text-base">Repetições restantes: 0</p>
             <p id="totalTimeLabel" class="text-gray-600 text-xs sm:text-sm">Tempo total estimado: 0:00</p>
+            <p id="remainingTimeLabel" class="text-gray-600 text-xs sm:text-sm">Tempo restante: 0:00</p>
         </div>
 
         <!-- Botões -->
@@ -93,6 +94,7 @@
         const progressBar = document.getElementById('progressBar');
         const remainingLabel = document.getElementById('remainingLabel');
         const totalTimeLabel = document.getElementById('totalTimeLabel');
+        const remainingTimeLabel = document.getElementById('remainingTimeLabel');
         const timeDisplay = document.getElementById('timeDisplay');
 
         let audio = null;
@@ -118,6 +120,7 @@
             const percent = (audio.currentTime / audio.duration) * 100;
             progressBar.style.width = `${percent}%`;
             timeDisplay.textContent = `${formatTime(audio.currentTime)} / ${formatTime(audio.duration)}`;
+            updateRemainingTime();
         }
 
         function updateTotalTime() {
@@ -129,9 +132,28 @@
             }
         }
 
+        function updateRemainingTime() {
+            if (audio && audio.duration) {
+                // Se não está tocando, o tempo restante = tempo total
+                if (playCount === 0) {
+                    const remainingSeconds = audio.duration * maxPlays;
+                    remainingTimeLabel.textContent = `Tempo restante: ${formatTime(remainingSeconds)}`;
+                } else {
+                    // Durante reprodução: tempo das repetições futuras + tempo restante do áudio atual
+                    const futureRepetitions = maxPlays - playCount;
+                    const remainingSeconds = (audio.duration * futureRepetitions) + (audio.duration - audio.currentTime);
+                    remainingTimeLabel.textContent = `Tempo restante: ${formatTime(Math.max(0, remainingSeconds))}`;
+                }
+            } else {
+                remainingTimeLabel.textContent = `Tempo restante: 0:00`;
+            }
+        }
+
         repeatCountInput.addEventListener('input', () => {
             maxPlays = parseInt(repeatCountInput.value) || 1;
+            updateRemainingLabel();
             updateTotalTime();
+            updateRemainingTime();
         });
 
         audioFileInput.addEventListener('change', () => {
@@ -140,10 +162,13 @@
 
             const fileURL = URL.createObjectURL(file);
             audio = new Audio(fileURL);
+            playCount = 0;
 
             audio.onloadedmetadata = () => {
                 maxPlays = parseInt(repeatCountInput.value) || 1;
+                updateRemainingLabel();
                 updateTotalTime();
+                updateRemainingTime();
                 timeDisplay.textContent = `0:00 / ${formatTime(audio.duration)}`;
             };
         });
@@ -222,6 +247,7 @@
                 audio.currentTime = 0;
                 playCount = 0;
                 updateRemainingLabel();
+                updateRemainingTime();
                 progressBar.style.width = '0%';
                 timeDisplay.textContent = '0:00 / 0:00';
                 clearInterval(updateInterval);
